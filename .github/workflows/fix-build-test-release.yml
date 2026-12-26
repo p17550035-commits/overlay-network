@@ -1,0 +1,235 @@
+name: Fix, Build, Test & Release Overlays
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+    inputs:
+      create_release:
+        description: "Create a GitHub Release with artifacts"
+        required: false
+        default: "false"
+      run_fix:
+        description: "Re-run file corrections (fix profiles, test script)"
+        required: false
+        default: "true"
+
+# =============================================================================
+# OVERLAY PLATFORM — SELF-CORRECTING BUILD WORKFLOW
+# =============================================================================
+# ONE workflow that:
+#   1. Checks out your repo
+#   2. Fixes all compose files (removes broken `profiles:` blocks)
+#   3. Fixes test-overlays.sh (removes invalid `--profile all`)
+#   4. Commits and pushes corrections back to your repo
+#   5. Validates all compose files
+#   6. Brings up every strategy overlay, health-checks, tears down
+#   7. On tags or manual release: packages x86_64 + arm64 install tarballs
+#
+# Just add this file to .github/workflows/ and enable Actions. No local setup.
+# =============================================================================
+
+env:
+  DOCKER_BUILDKIT: 1
+
+jobs:
+  fix-files:
+    name: Fix compose files & test script
+    runs-on: ubuntu-latest
+    if: github.event.inputs.run_fix != 'false'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          token: ${{ github.token }}
+          fetch-depth: 0
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Fix compose profiles & test script
+        run: |
+          python3 - <<'PYEOF'
+          from pathlib import Path
+          import re
+
+          root = Path(".")
+
+          # 1. Remove profiles: blocks from all compose files
+          compose_files = [
+              "docker-compose.base.yml",
+              "docker-compose.overlay.sovereign-cloud.yml",
+              "docker-compose.overlay.lightweight.yml",
+              "docker-compose.overlay.mesh-network.yml",
+              "docker-compose.overlay.zero-trust.yml",
+              "docker-compose.overlay.airgapped.yml",
+              "docker-compose.overlay.web-gui.yml",
+              "docker-compose.overlay.hermes.yml",
+          ]
+          for fname in compose_files:
+              p = root / fname
+              if not p.exists():
+                  print(f"SKIP (missing): {fname}")
+                  continue
+              text = p.read_text()
+              # Remove "    profiles:\n      - <name>\n" blocks (4-space indent, 6-space list item)
+              fixed = re.sub(r'\n    profiles:\n      - [^\n]+\n', '\n', text)
+              if fixed != text:
+                  p.write_text(fixed)
+                  print(f"FIXED: {fname} (removed profiles block)")
+              else:
+                  print(f"OK: {fname} (no profiles block)")
+
+          # 2. Fix test-overlays.sh: remove --profile all
+          test_script = root / "scripts" / "test-overlays.sh"
+          if test_script.exists():
+              text = test_script.read_text()
+              fixed = text.replace(' --profile all up -d', ' up -d')
+              fixed = fixed.replace(
+                  '# Bring up enabled services only (all profiles for full test)',
+                  '# Bring up all services'
+              )
+              if fixed != text:
+                  test_script.write_text(fixed)
+                  print(f"FIXED: {test_script} (removed --profile all)")
+              else:
+                  print(f"OK: {test_script}")
+          else:
+              print(f"SKIP (missing): {test_script}")
+
+          print("File corrections complete.")
+          PYEOF
+
+      - name: Commit and push fixes
+        run: |
+          git add -A
+          if git status --porcelain | grep -q .; then
+            git commit -m "chore(ci): fix compose profiles and test script"
+            git push
+            echo "Committed and pushed fixes."
+          else
+            echo "No changes to commit."
+          fi
+
+      - name: Re-checkout after fix push
+        uses: actions/checkout@v4
+        with:
+          token: ${{ github.token }}
+          fetch-depth: 0
+          ref: ${{ github.ref }}
+
+  validate:
+    name: Validate compose files
+    needs: fix-files
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Ensure docker compose available
+        run: |
+          if ! docker compose version >/dev/null 2>&1; then
+            if ! docker-compose version >/dev/null 2>&1; then
+              pip install docker-compose || true
+            fi
+          fi
+
+      - name: Validate all compose files
+        run: |
+          for f in docker-compose.base.yml docker-compose.overlay.*.yml; do
+            [ -f "$f" ] || continue
+            echo "Validating $f ..."
+            if docker compose version >/dev/null 2>&1; then
+              docker compose -f "$f" config --quiet || { echo "INVALID: $f"; exit 1; }
+            else
+              docker-compose -f "$f" config --quiet || { echo "INVALID: $f"; exit 1; }
+            fi
+          done
+          echo "All compose files valid."
+
+  test:
+    name: Build & test overlays
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Ensure docker compose available
+        run: |
+          if ! docker compose version >/dev/null 2>&1; then
+            if ! docker-compose version >/dev/null 2>&1; then
+              pip install docker-compose || true
+            fi
+          fi
+
+      - name: Run overlay strategy tests
+        run: |
+          chmod +x scripts/test-overlays.sh
+          ./scripts/test-overlays.sh
+
+  package:
+    name: Package release artifacts
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/') || github.event.inputs.create_release == 'true')
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine release version
+        id: version
+        run: |
+          REF=${GITHUB_REF_NAME:-dev}
+          REF=${REF#refs/tags/}
+          echo "version=${REF}" >> $GITHUB_OUTPUT
+          echo "tag=${REF}" >> $GITHUB_OUTPUT
+
+      - name: Package overlay engine & configs (linux-x86_64)
+        run: |
+          RELEASE_DIR=release-x86_64
+          mkdir -p "$RELEASE_DIR/scripts"
+          cp -r cli ai-hook config licenses THIRD_PARTY_NOTICES.txt README.md "$RELEASE_DIR/"
+          cp docker-compose.base.yml "$RELEASE_DIR/"
+          cp docker-compose.overlay.*.yml "$RELEASE_DIR/"
+          cp install.sh "$RELEASE_DIR/"
+          cp overlay-webgui.service "$RELEASE_DIR/" 2>/dev/null || true
+          cp overlay-hermes.service "$RELEASE_DIR/" 2>/dev/null || true
+          cp scripts/test-overlays.sh "$RELEASE_DIR/scripts/test-overlays.sh"
+          chmod +x "$RELEASE_DIR/install.sh" "$RELEASE_DIR/scripts/test-overlays.sh"
+          echo "${{ steps.version.outputs.version }}" > "$RELEASE_DIR/VERSION"
+          echo "x86_64" > "$RELEASE_DIR/ARCH"
+          tar czf "overlay-install-${{ steps.version.outputs.version }}-linux-x86_64.tar.gz" -C "$RELEASE_DIR" .
+
+      - name: Package overlay engine & configs (linux-arm64)
+        run: |
+          RELEASE_DIR=release-arm64
+          mkdir -p "$RELEASE_DIR/scripts"
+          cp -r cli ai-hook config licenses THIRD_PARTY_NOTICES.txt README.md "$RELEASE_DIR/"
+          cp docker-compose.base.yml "$RELEASE_DIR/"
+          cp docker-compose.overlay.*.yml "$RELEASE_DIR/"
+          cp install.sh "$RELEASE_DIR/"
+          cp overlay-webgui.service "$RELEASE_DIR/" 2>/dev/null || true
+          cp overlay-hermes.service "$RELEASE_DIR/" 2>/dev/null || true
+          cp scripts/test-overlays.sh "$RELEASE_DIR/scripts/test-overlays.sh"
+          chmod +x "$RELEASE_DIR/install.sh" "$RELEASE_DIR/scripts/test-overlays.sh"
+          echo "${{ steps.version.outputs.version }}" > "$RELEASE_DIR/VERSION"
+          echo "arm64" > "$RELEASE_DIR/ARCH"
+          tar czf "overlay-install-${{ steps.version.outputs.version }}-linux-arm64.tar.gz" -C "$RELEASE_DIR" .
+
+      - name: Upload release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            overlay-install-*-linux-x86_64.tar.gz
+            overlay-install-*-linux-arm64.tar.gz
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Generate checksums
+        run: |
+          sha256sum overlay-install-*.tar.gz > checksums.txt
+          cat checksums.txt
