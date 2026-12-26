@@ -31,8 +31,6 @@ services:
       - "51820:51820/udp"
     networks:
       - overlay
-    profiles:
-      - wg-easy
 
   hoodik:
     image: ghcr.io/hudikhq/hoodik:latest
@@ -47,8 +45,6 @@ services:
       - "8000:8000"
     networks:
       - overlay
-    profiles:
-      - hoodik
 
   restic-backup:
     image: restic/restic:0.16
@@ -62,8 +58,6 @@ services:
       - restic_backups:/backups
     networks:
       - overlay
-    profiles:
-      - restic
 
 volumes:
   wg-easy:

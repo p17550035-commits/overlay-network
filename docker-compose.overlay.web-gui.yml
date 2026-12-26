@@ -27,5 +27,3 @@ services:
       - PYTHONUNBUFFERED=1
     networks:
       - overlay
-    profiles:
-      - web-gui

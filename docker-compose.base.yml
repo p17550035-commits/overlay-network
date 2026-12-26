@@ -37,8 +37,6 @@ services:
       - ./config/traefik.yml:/etc/traefik/traefik.yml:ro
     networks:
       - overlay
-    profiles:
-      - traefik
 
   # Minimal health-check sidecar used by the overlay engine to probe services.
   overlay-health:
@@ -46,5 +44,3 @@ services:
     command: ["sh", "-c", "while true; do sleep 3600; done"]
     networks:
       - overlay
-    profiles:
-      - engine

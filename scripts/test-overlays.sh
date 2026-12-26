@@ -63,10 +63,11 @@ for s in "${STRATEGIES[@]}"; do
     continue
   }
 
-  # Bring up enabled services only (all profiles for full test)
+  # Bring up all services
   echo "[2/3] Bringing up $s ..."
-  $COMPOSE_CMD -f docker-compose.base.yml -f "$COMPOSE_FILE" --profile all up -d || {
+  $COMPOSE_CMD -f docker-compose.base.yml -f "$COMPOSE_FILE" up -d || {
     echo "FAIL: $s failed to start"
+    $COMPOSE_CMD -f docker-compose.base.yml -f "$COMPOSE_FILE" logs --tail=30 2>/dev/null || true
     FAILED=1
     continue
   }

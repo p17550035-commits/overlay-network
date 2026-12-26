@@ -27,8 +27,6 @@ services:
       - easytier_data:/var/lib/easytier
     networks:
       - overlay
-    profiles:
-      - easytier
 
   ipfs:
     image: ipfs/kubo:latest
@@ -43,8 +41,6 @@ services:
       - "5001:5001"   # API
     networks:
       - overlay
-    profiles:
-      - ipfs
 
   storj-uplink:
     image: storjlabs/uplink:latest
@@ -56,8 +52,6 @@ services:
       - uplink_config:/home/storj/.config/uplink
     networks:
       - overlay
-    profiles:
-      - storj
 
 volumes:
   easytier_data:

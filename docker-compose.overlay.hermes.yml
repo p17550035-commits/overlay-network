@@ -30,5 +30,3 @@ services:
       - HERMES_PORT=8765
     networks:
       - overlay
-    profiles:
-      - hermes

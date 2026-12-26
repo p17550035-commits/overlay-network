@@ -33,8 +33,6 @@ services:
       - "3478:3478/udp"     # STUN/TURN
     networks:
       - overlay
-    profiles:
-      - netbird
 
   vaulthalla:
     image: ghcr.io/valkyrianlabs/vaulthalla-server:latest
@@ -51,8 +49,6 @@ services:
       - vt-db
     networks:
       - overlay
-    profiles:
-      - vaulthalla
 
   vt-db:
     image: postgres:15
@@ -65,8 +61,6 @@ services:
       - vt-db_data:/var/lib/postgresql/data
     networks:
       - overlay
-    profiles:
-      - vaulthalla
 
   kopia:
     image: kopia/kopia:latest
@@ -78,8 +72,6 @@ services:
       - "51515:51515"
     networks:
       - overlay
-    profiles:
-      - kopia
 
 volumes:
   netbird_management:
