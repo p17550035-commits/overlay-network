@@ -1,0 +1,186 @@
+name: Bootstrap, Build, Test & Release Overlays
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+    inputs:
+      create_release:
+        description: "Create a GitHub Release with artifacts"
+        required: false
+        default: "false"
+      run_bootstrap:
+        description: "Re-run bootstrap to rewrite all files"
+        required: false
+        default: "true"
+
+# =============================================================================
+# OVERLAY PLATFORM — SELF-BOOTSTRAPPING WORKFLOW
+# =============================================================================
+# ONE workflow that does everything:
+#   1. Checkout repo
+#   2. Run scripts/bootstrap_repo.py — writes ALL files into the repo
+#      (compose overlays, CLI, AI hook, web GUI, installer, services, etc.)
+#      and commits + pushes them
+#   3. Validate all docker-compose overlay files
+#   4. Build & test each strategy overlay (bring up, health-check, tear down)
+#   5. Package versioned install tarballs and upload to GitHub Release
+#
+# Just add these two files to your repo:
+#   scripts/bootstrap_repo.py      (all file contents embedded)
+#   .github/workflows/bootstrap-and-build.yml  (this file)
+# Then enable Actions and push a tag. No manual file moving.
+# =============================================================================
+
+env:
+  DOCKER_BUILDKIT: 1
+
+jobs:
+  bootstrap:
+    name: Bootstrap all files into repo
+    runs-on: ubuntu-latest
+    if: github.event.inputs.run_bootstrap != 'false'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          token: ${{ github.token }}
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Run bootstrap (writes all files, commits, pushes)
+        run: python3 scripts/bootstrap_repo.py
+
+      - name: Re-fetch after bootstrap push
+        uses: actions/checkout@v4
+        with:
+          token: ${{ github.token }}
+          fetch-depth: 0
+          ref: ${{ github.ref }}
+
+  validate:
+    name: Validate compose files
+    needs: bootstrap
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Ensure docker compose available
+        run: |
+          if ! docker compose version >/dev/null 2>&1; then
+            if ! docker-compose version >/dev/null 2>&1; then
+              pip install docker-compose || true
+            fi
+          fi
+
+      - name: Validate all compose files
+        run: |
+          for f in docker-compose.base.yml docker-compose.overlay.*.yml; do
+            [ -f "$f" ] || continue
+            echo "Validating $f ..."
+            if docker compose version >/dev/null 2>&1; then
+              docker compose -f "$f" config --quiet || { echo "INVALID: $f"; exit 1; }
+            else
+              docker-compose -f "$f" config --quiet || { echo "INVALID: $f"; exit 1; }
+            fi
+          done
+          echo "All compose files valid."
+
+  test:
+    name: Build & test overlays
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Ensure docker compose available
+        run: |
+          if ! docker compose version >/dev/null 2>&1; then
+            if ! docker-compose version >/dev/null 2>&1; then
+              pip install docker-compose || true
+            fi
+          fi
+
+      - name: Run overlay strategy tests
+        run: |
+          chmod +x scripts/test-overlays.sh
+          ./scripts/test-overlays.sh
+
+  package:
+    name: Package release artifacts
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/') || github.event.inputs.create_release == 'true')
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine release version
+        id: version
+        run: |
+          REF=${GITHUB_REF_NAME:-dev}
+          REF=${REF#refs/tags/}
+          echo "version=${REF}" >> $GITHUB_OUTPUT
+          echo "tag=${REF}" >> $GITHUB_OUTPUT
+
+      - name: Package overlay engine & configs (linux-x86_64)
+        run: |
+          RELEASE_DIR=release-x86_64
+          mkdir -p "$RELEASE_DIR/scripts"
+          cp -r cli ai-hook config licenses THIRD_PARTY_NOTICES.txt README.md "$RELEASE_DIR/"
+          cp docker-compose.base.yml "$RELEASE_DIR/"
+          cp docker-compose.overlay.*.yml "$RELEASE_DIR/"
+          cp install.sh "$RELEASE_DIR/"
+          cp overlay-webgui.service "$RELEASE_DIR/" 2>/dev/null || true
+          cp overlay-hermes.service "$RELEASE_DIR/" 2>/dev/null || true
+          cp scripts/test-overlays.sh "$RELEASE_DIR/scripts/test-overlays.sh"
+          chmod +x "$RELEASE_DIR/install.sh" "$RELEASE_DIR/scripts/test-overlays.sh"
+
+          echo "${{ steps.version.outputs.version }}" > "$RELEASE_DIR/VERSION"
+          echo "x86_64" > "$RELEASE_DIR/ARCH"
+
+          tar czf "overlay-install-${{ steps.version.outputs.version }}-linux-x86_64.tar.gz" -C "$RELEASE_DIR" .
+
+      - name: Package overlay engine & configs (linux-arm64)
+        run: |
+          RELEASE_DIR=release-arm64
+          mkdir -p "$RELEASE_DIR/scripts"
+          cp -r cli ai-hook config licenses THIRD_PARTY_NOTICES.txt README.md "$RELEASE_DIR/"
+          cp docker-compose.base.yml "$RELEASE_DIR/"
+          cp docker-compose.overlay.*.yml "$RELEASE_DIR/"
+          cp install.sh "$RELEASE_DIR/"
+          cp overlay-webgui.service "$RELEASE_DIR/" 2>/dev/null || true
+          cp overlay-hermes.service "$RELEASE_DIR/" 2>/dev/null || true
+          cp scripts/test-overlays.sh "$RELEASE_DIR/scripts/test-overlays.sh"
+          chmod +x "$RELEASE_DIR/install.sh" "$RELEASE_DIR/scripts/test-overlays.sh"
+
+          echo "${{ steps.version.outputs.version }}" > "$RELEASE_DIR/VERSION"
+          echo "arm64" > "$RELEASE_DIR/ARCH"
+
+          tar czf "overlay-install-${{ steps.version.outputs.version }}-linux-arm64.tar.gz" -C "$RELEASE_DIR" .
+
+      - name: Upload release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            overlay-install-*-linux-x86_64.tar.gz
+            overlay-install-*-linux-arm64.tar.gz
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Generate checksums
+        run: |
+          sha256sum overlay-install-*.tar.gz > checksums.txt
+          cat checksums.txt
