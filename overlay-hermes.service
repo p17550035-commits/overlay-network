@@ -1,0 +1,17 @@
+[Unit]
+Description=Overlay Platform Hermes Sidecar
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDir=/opt/overlay-platform
+EnvironmentFile=/opt/overlay-platform/.env
+ExecStartPre=/usr/bin/docker compose -f /opt/overlay-platform/docker-compose.base.yml -f /opt/overlay-platform/docker-compose.overlay.hermes.yml config --quiet
+ExecStart=/usr/bin/docker compose -f /opt/overlay-platform/docker-compose.base.yml -f /opt/overlay-platform/docker-compose.overlay.hermes.yml up
+ExecStop=/usr/bin/docker compose -f /opt/overlay-platform/docker-compose.base.yml -f /opt/overlay-platform/docker-compose.overlay.hermes.yml down
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

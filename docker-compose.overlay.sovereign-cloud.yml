@@ -1,0 +1,88 @@
+# =============================================================================
+# STRATEGY 1 — SOVEREIGN PERSONAL CLOUD (Rank 1)
+# =============================================================================
+# Replaces Google Drive / Dropbox / iCloud / Photos with software you run.
+#
+# Components:
+#   nextcloud   — AGPLv3 — github.com/nextcloud/server
+#   syncthing   — MPL-2.0 — github.com/syncthing/syncthing
+#   cryptomator — GPLv3/AGPL — github.com/cryptomator/cryptomator (client app)
+#   headscale   — BSD-3-Clause — github.com/juanfont/headscale
+#
+# Notes:
+#   - Cryptomator is primarily a desktop/mobile client; the server side is
+#     just encrypted folders stored on Nextcloud/Syncthing.
+#   - Headscale pairs with official Tailscale clients (BSD-3) on your devices.
+# =============================================================================
+
+services:
+  nextcloud:
+    image: nextcloud:apache
+    restart: unless-stopped
+    environment:
+      - MYSQL_PASSWORD=nextcloud
+      - MYSQL_DATABASE=nextcloud
+      - MYSQL_USER=nextcloud
+      - MYSQL_HOST=db
+    volumes:
+      - nextcloud_data:/var/www/html
+    depends_on:
+      - db
+    networks:
+      - overlay
+    profiles:
+      - nextcloud
+
+  db:
+    image: mariadb:10.6
+    restart: unless-stopped
+    environment:
+      - MYSQL_ROOT_PASSWORD=root
+      - MYSQL_PASSWORD=nextcloud
+      - MYSQL_DATABASE=nextcloud
+      - MYSQL_USER=nextcloud
+    volumes:
+      - db_data:/var/lib/mysql
+    networks:
+      - overlay
+    profiles:
+      - nextcloud
+
+  syncthing:
+    image: syncthing/syncthing:1.27
+    restart: unless-stopped
+    environment:
+      - STGUIADDRESS=0.0.0.0:8384
+    volumes:
+      - syncthing_data:/var/syncthing
+    ports:
+      - "8384:8384"
+      - "22000:22000/tcp"
+      - "22000:22000/udp"
+      - "21027:21027/udp"
+    networks:
+      - overlay
+    profiles:
+      - syncthing
+
+  headscale:
+    image: headscale/headscale:0.23
+    restart: unless-stopped
+    command: headscale serve
+    environment:
+      - HEADSPACE_URL=http://headscale:8080
+      - DNS_CONFIG=magicinfo
+    volumes:
+      - headscale_data:/etc/headscale
+    ports:
+      - "8080:8080"
+    networks:
+      - overlay
+    profiles:
+      - headscale
+
+volumes:
+  nextcloud_data:
+  db_data:
+  syncthing_data:
+  headscale_data:

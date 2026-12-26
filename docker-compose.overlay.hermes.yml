@@ -1,0 +1,34 @@
+# =============================================================================
+# OVERLAY PLATFORM — OPTIONAL HERMES SIDECAR OVERLAY
+# =============================================================================
+# Hermes (Nous Research agent) runs as an optional sidecar. The overlay platform
+# does NOT depend on Hermes. If this service is disabled or absent, overlay
+# continues to work normally via CLI and web GUI.
+#
+# Hermes config is stored in ~/.overlay/hermes/ — completely separate from
+# overlay config. Upgrading Hermes (docker pull / pip install --upgrade) does
+# not require reinstalling the overlay platform.
+#
+# Component:
+#   hermes-agent — https://hermes-agent.nousresearch.com/docs
+#
+# Difficulty: Easy (opt-in)
+# UI: Hermes webapp/desktop + overlay web GUI proxy (/api/hermes/*)
+# =============================================================================
+
+services:
+  hermes:
+    image: nousresearch/hermes-agent:latest
+    restart: unless-stopped
+    volumes:
+      - ~/.overlay/hermes:/root/.hermes:z
+    ports:
+      - "8765:8765"
+    environment:
+      - HERMES_PROFILE=default
+      - HERMES_HOST=0.0.0.0
+      - HERMES_PORT=8765
+    networks:
+      - overlay
+    profiles:
+      - hermes

@@ -1,0 +1,43 @@
+# overlay.conf.example — Copy to .env and edit
+
+# --- Selected strategy (one of: sovereign-cloud, lightweight, mesh-network,
+# --- zero-trust, airgapped) ---
+OVERLAY_STRATEGY=sovereign-cloud
+
+# --- Service toggles (true/false) ---
+ENABLE_NEXTCLOUD=true
+ENABLE_DB=true
+ENABLE_SYNCTHING=false
+ENABLE_HEADSCALE=true
+
+ENABLE_WG_EASY=false
+ENABLE_HOODIK=false
+ENABLE_RESTIC_BACKUP=false
+
+ENABLE_EASYTIER=false
+ENABLE_IPFS=false
+ENABLE_STORJ_UPLINK=false
+
+ENABLE_NETBIRD=false
+ENABLE_VAULTHALLA=false
+ENABLE_VT_DB=false
+ENABLE_KOPIA=false
+
+ENABLE_P2PVPN=false
+ENABLE_TAHOE=false
+
+# --- Optional infrastructure ---
+ENABLE_TRAEFIK=false
+
+# --- Secrets (CHANGE THESE) ---
+NEXTCLOUD_MYSQL_PASSWORD=replace-with-strong-password
+WG_EASY_PASSWORD=replace-with-strong-password
+HEADSPACE_URL=http://headscale:8080
+MESH_SECRET=replace-with-strong-mesh-secret
+P2P_SECRET=replace-with-strong-p2p-secret
+RESTIC_PASSWORD=replace-with-strong-backup-password
+STORJ_ACCESS=your-storj-access-grant
+
+# --- AI BYOK (set in ~/.overlay/ai.env, not here) ---
+# OVERLAY_AI_API_KEY=sk-...
+# OVERLAY_AI_BASE_URL=https://api.openai.com/v1

@@ -1,0 +1,49 @@
+# Third-Party Notices & License Credits
+
+The overlay-platform orchestration layer is original work. It does NOT modify,
+relicense, or redistribute upstream binaries; it composes them via Docker
+Compose by referencing their public images. Each upstream project retains its
+original license and copyright.
+
+## Projects referenced by strategy overlays
+
+| Project | Upstream Repository | License | Strategy |
+|---------|---------------------|---------|----------|
+| Nextcloud | https://github.com/nextcloud/server | AGPLv3 | 1 |
+| MariaDB | https://github.com/MariaDB/server | GPLv2 | 1 (dependency) |
+| Syncthing | https://github.com/syncthing/syncthing | MPL-2.0 | 1 |
+| Cryptomator | https://github.com/cryptomator/cryptomator | GPLv3 / AGPL | 1, 5 |
+| Headscale | https://github.com/juanfont/headscale | BSD-3-Clause | 1 |
+| wg-easy | https://github.com/wjewel/wg-easy | MPL-2.0 | 2 |
+| Hoodik | https://github.com/hudikhq/hoodik | CC BY-NC 4.0 | 2 |
+| restic | https://github.com/restic/restic | BSD-2-Clause | 2 |
+| age | https://github.com/FiloSottile/age | BSD-3-Clause | 2, 3, 5 |
+| EasyTier | https://github.com/EasyTier/EasyTier | GPLv3 | 3 |
+| IPFS (kubo) | https://github.com/ipfs/kubo | MIT / Apache-2.0 | 3 |
+| Storj | https://github.com/storj/storj | AGPLv3 | 3 |
+| Zcrypt | https://github.com/Wosmos/zcrypt | MIT | 3 |
+| NetBird | https://github.com/netbirdio/netbird | BSD-3 (clients) / AGPLv3 (mgmt/signal/relay) | 4 |
+| Vaulthalla | https://github.com/valkyrianlabs/vaulthalla-server | AGPLv3 | 4 |
+| Kopia | https://github.com/kopia/kopia | AGPLv3 | 4 |
+| p2pvpn | https://github.com/Auchrio/p2pvpn | See repository | 5 |
+| Tahoe-LAFS | https://github.com/tahoe-lafs/tahoe-lafs | See repository | 5 |
+| Traefik | https://github.com/traefik/traefik | MIT | Base |
+
+## Important license notes
+
+- **Hoodik (CC BY-NC 4.0):** Free for personal and non-commercial use only.
+  For commercial deployments, replace Hoodik with Vaulthalla or Ente
+  (self-hosted).
+- **AGPLv3 projects** (Nextcloud, Storj, NetBird server components,
+  Vaulthalla, Kopia): If you modify and distribute these, you must release
+  source under AGPLv3. Mere internal/self-hosted use typically does not
+  trigger distribution obligations, but consult a lawyer for your situation.
+- **MPL-2.0** (Syncthing, wg-easy): Weak copyleft; modifications to the
+  MPL-licensed files must be shared, but linking/aggregating is permitted.
+
+## Attribution
+
+This overlay platform was assembled from the public open-source projects listed
+above. No endorsement by those projects is implied. If you redistribute the
+overlay installer or compose files, please include this NOTICES file and the
+contents of `licenses/`.

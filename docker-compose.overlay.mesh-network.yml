@@ -1,0 +1,65 @@
+# =============================================================================
+# STRATEGY 3 — DECENTRALIZED MESH NETWORK (Rank 3)
+# =============================================================================
+# P2P-first: no central coordination you don't control.
+#
+# Components:
+#   easytier  — GPLv3 — github.com/EasyTier/EasyTier
+#   ipfs/kubo — MIT/Apache — github.com/ipfs/kubo
+#   storj     — AGPLv3 — github.com/storj/storj
+#   age/zcrypt — BSD-3/MIT — github.com/FiloSottile/age, github.com/Wosmos/zcrypt
+#
+# Notes:
+#   - EasyTier and p2pvpn are CLI-native; IPFS Desktop (GUI) can connect to kubo.
+#   - Storj requires S3 uplink config and NAT/port consideration.
+#   - Zcrypt stores encrypted chunks in Git/GitLab/HuggingFace/Telegram repos.
+# =============================================================================
+
+services:
+  easytier:
+    image: easytier/easytier:latest
+    restart: unless-stopped
+    command: easytier-core --network-name mymesh --network-secret ${MESH_SECRET:-changeme}
+    ports:
+      - "11605:11605/tcp"
+      - "11605:11605/udp"
+    volumes:
+      - easytier_data:/var/lib/easytier
+    networks:
+      - overlay
+    profiles:
+      - easytier
+
+  ipfs:
+    image: ipfs/kubo:latest
+    restart: unless-stopped
+    command: daemon
+    volumes:
+      - ipfs_data:/data/ipfs
+    ports:
+      - "4001:4001/tcp"
+      - "4001:4001/udp"
+      - "8080:8080"   # HTTP gateway
+      - "5001:5001"   # API
+    networks:
+      - overlay
+    profiles:
+      - ipfs
+
+  storj-uplink:
+    image: storjlabs/uplink:latest
+    restart: unless-stopped
+    command: ["sh", "-c", "while true; do sleep 3600; done"]
+    environment:
+      - UPLINK_ACCESS=${STORJ_ACCESS:-}
+    volumes:
+      - uplink_config:/home/storj/.config/uplink
+    networks:
+      - overlay
+    profiles:
+      - storj
+
+volumes:
+  easytier_data:
+  ipfs_data:
+  uplink_config:

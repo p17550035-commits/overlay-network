@@ -1,0 +1,71 @@
+# =============================================================================
+# STRATEGY 2 — LIGHTWEIGHT HOMELAB (Rank 2)
+# =============================================================================
+# Low-resource home server (Raspberry Pi friendly).
+#
+# Components:
+#   wg-easy    — MPL-2.0 — github.com/wg-easy/wg-easy
+#   hoodik     — CC BY-NC 4.0 — github.com/hudikhq/hoodik
+#   restic     — BSD-2-Clause — github.com/restic/restic
+#   age        — BSD-3-Clause — github.com/FiloSottile/age
+#
+# Notes:
+#   - Hoodik is CC BY-NC 4.0 (non-commercial). For commercial use, replace
+#     with Vaulthalla (AGPLv3) or Ente self-hosted.
+#   - age is a CLI encryption tool, not a service; included as a helper binary.
+# =============================================================================
+
+services:
+  wg-easy:
+    image: weejewel/wg-easy:latest
+    restart: unless-stopped
+    environment:
+      - WG_HOST=your-vpn.example.com
+      - WG_PORT=51820
+      - WG_DEFAULT_DNS=1.1.1.1
+      - WG_DEFAULT_ADDRESS=10.64.0.x
+      - PASSWORD=change-me
+    volumes:
+      - wg-easy:/etc/wireguard
+    ports:
+      - "51820:51820/udp"
+    networks:
+      - overlay
+    profiles:
+      - wg-easy
+
+  hoodik:
+    image: ghcr.io/hudikhq/hoodik:latest
+    restart: unless-stopped
+    environment:
+      - DATABASE_URL=sqlite:///data/hoodik.db
+      - STORAGE_BACKEND=local
+      - STORAGE_PATH=/data/storage
+    volumes:
+      - hoodik_data:/data
+    ports:
+      - "8000:8000"
+    networks:
+      - overlay
+    profiles:
+      - hoodik
+
+  restic-backup:
+    image: restic/restic:0.16
+    restart: unless-stopped
+    command: ["sh", "-c", "while true; do restic backup /data --repo $RESTIC_REPOSITORY; sleep 3600; done"]
+    environment:
+      - RESTIC_REPOSITORY=/backups
+      - RESTIC_PASSWORD=change-me
+    volumes:
+      - hoodik_data:/data:ro
+      - restic_backups:/backups
+    networks:
+      - overlay
+    profiles:
+      - restic
+
+volumes:
+  wg-easy:
+  hoodik_data:
+  restic_backups:

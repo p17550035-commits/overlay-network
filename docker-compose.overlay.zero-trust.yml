@@ -1,0 +1,90 @@
+# =============================================================================
+# STRATEGY 4 — ENTERPRISE ZERO TRUST (Rank 4)
+# =============================================================================
+# Small-org self-hosted zero trust with SSO, ACLs, and audit logs.
+#
+# Components:
+#   netbird   — BSD-3 / AGPLv3 — github.com/netbirdio/netbird
+#   vaulthalla — AGPLv3 — github.com/valkyrianlabs/vaulthalla-server
+#   kopia     — AGPLv3 — github.com/kopia/kopia
+#   dex/keycloak — Apache — github.com/dexidp/dex or github.com/keycloak/keycloak
+#
+# Notes:
+#   - NetBird management + signal + relay are AGPLv3; clients are BSD-3.
+#   - Vaulthalla needs TPM2 or software-TPM for key sealing.
+#   - Kopia provides encrypted, deduplicated backups with GUI + CLI.
+# =============================================================================
+
+services:
+  netbird:
+    image: netbirdio/netbird:latest
+    restart: unless-stopped
+    environment:
+      - MANAGEMENT_URL=https://netbird.example.com
+      - SIGNALING_URL=https://signal.netbird.example.com
+    volumes:
+      - netbird_management:/var/lib/netbird/management
+      - netbird_signal:/var/lib/netbird/signal
+      - netbird_derp:/var/lib/netbird/derp
+    ports:
+      - "80:80"
+      - "443:443"
+      - "10000:10000/udp"   # WireGuard
+      - "3478:3478/udp"     # STUN/TURN
+    networks:
+      - overlay
+    profiles:
+      - netbird
+
+  vaulthalla:
+    image: ghcr.io/valkyrianlabs/vaulthalla-server:latest
+    restart: unless-stopped
+    environment:
+      - DATABASE_URL=postgresql://vaulthalla:pass@db:5432/vaulthalla
+      - VAULT_STORAGE_BACKEND=local
+      - VAULT_STORAGE_PATH=/data/vaults
+    volumes:
+      - vaulthalla_data:/data/vaults
+    ports:
+      - "8443:8443"
+    depends_on:
+      - vt-db
+    networks:
+      - overlay
+    profiles:
+      - vaulthalla
+
+  vt-db:
+    image: postgres:15
+    restart: unless-stopped
+    environment:
+      - POSTGRES_DB=vaulthalla
+      - POSTGRES_USER=vaulthalla
+      - POSTGRES_PASSWORD=pass
+    volumes:
+      - vt-db_data:/var/lib/postgresql/data
+    networks:
+      - overlay
+    profiles:
+      - vaulthalla
+
+  kopia:
+    image: kopia/kopia:latest
+    restart: unless-stopped
+    command: ["server", "--address", ":51515", "--tls-cert-file", "/config/cert.pem", "--tls-key-file", "/config/key.pem"]
+    volumes:
+      - kopia_data:/mnt/repository
+    ports:
+      - "51515:51515"
+    networks:
+      - overlay
+    profiles:
+      - kopia
+
+volumes:
+  netbird_management:
+  netbird_signal:
+  netbird_derp:
+  vaulthalla_data:
+  vt-db_data:
+  kopia_data:

@@ -1,0 +1,50 @@
+# =============================================================================
+# OVERLAY PLATFORM — BASE DOCKER COMPOSE
+# =============================================================================
+# Shared foundation for every strategy overlay. Defines the overlay network,
+# a Traefik ingress proxy (optional, toggled via ENABLE_TRAEFIK), and an auth
+# middleware stub. Individual strategy files extend this with their services.
+#
+# Each strategy overlay sets ENABLE_<SERVICE>=true in .env to pull its
+# services into the merged stack.
+#
+# THIRD-PARTY NOTE: Traefik is MIT-licensed. All upstream services referenced
+# by strategy overlays carry their own licenses (see licenses/).
+# =============================================================================
+
+networks:
+  overlay:
+    driver: bridge
+    ipam:
+      driver: default
+
+services:
+  # Optional reverse proxy / ingress. Disable if you only need CLI or direct
+  # port access.
+  traefik:
+    image: traefik:v2.11
+    command:
+      - "--api.insecure=true"
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--entrypoints.web.address=:80"
+      - "--entrypoints.websecure.address=:443"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./config/traefik.yml:/etc/traefik/traefik.yml:ro
+    networks:
+      - overlay
+    profiles:
+      - traefik
+
+  # Minimal health-check sidecar used by the overlay engine to probe services.
+  overlay-health:
+    image: curlimages/curl:8.5
+    command: ["sh", "-c", "while true; do sleep 3600; done"]
+    networks:
+      - overlay
+    profiles:
+      - engine

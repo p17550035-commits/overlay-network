@@ -1,0 +1,49 @@
+# =============================================================================
+# STRATEGY 5 — AIR-GAPPED / PRIVACY EXTREME (Rank 5)
+# =============================================================================
+# No central coordination whatsoever. CLI-heavy, maximum threat-model control.
+#
+# Components:
+#   p2pvpn      — See repo — github.com/Auchrio/p2pvpn
+#   tahoe-lafs  — See repo — github.com/tahoe-lafs/tahoe-lafs
+#   cryptomator — GPLv3/AGPL — github.com/cryptomator/cryptomator
+#   age         — BSD-3-Clause — github.com/FiloSottile/age
+#
+# Notes:
+#   - p2pvpn uses DHT discovery and signed configuration policy; no server.
+#   - Tahoe-LAFS erasure-codes across nodes you control; tolerate malicious ops.
+#   - Cryptomator encrypts locally before any data reaches Tahoe-LAFS.
+#   - age encrypts files/secrets offline.
+# =============================================================================
+
+services:
+  p2pvpn:
+    image: ghcr.io/auchrio/p2pvpn:latest
+    restart: unless-stopped
+    command: p2pvpn --network myprivate --secret ${P2P_SECRET:-changeme}
+    volumes:
+      - p2pvpn_data:/var/lib/p2pvpn
+    networks:
+      - overlay
+    profiles:
+      - p2pvpn
+
+  tahoe:
+    image: tahoe-lafs/tahoe-lafs:latest
+    restart: unless-stopped
+    command: tahoe start --foreground
+    environment:
+      - TAHOE_INTRODUCER=f.introducer.tycho.tahoe-lafs.org:37581
+    volumes:
+      - tahoe_data:/var/lib/tahoe
+    ports:
+      - "3456:3456"   # web portal
+      - "4050:4050"   # tub
+    networks:
+      - overlay
+    profiles:
+      - tahoe
+
+volumes:
+  p2pvpn_data:
+  tahoe_data:
